@@ -4,13 +4,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Create or update the GitHub Release with DMG installers'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
   group: imagebench-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   test-and-package:
@@ -24,6 +30,8 @@ jobs:
             architecture: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
+    outputs:
+      version: ${{ steps.package-dmg.outputs.version }}
     steps:
       - uses: actions/checkout@v7
       - name: Report toolchain
@@ -42,17 +50,87 @@ jobs:
         run: swift test -c release --disable-sandbox
       - name: Package offline app
         run: Scripts/package-app.sh
-      - name: Archive app bundle
-        id: archive
+      - name: Create DMG installer
+        id: package-dmg
         run: |
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Packaging/Info.plist)
           ARTIFACT_NAME="ImageBench-${VERSION}-macos-${{ matrix.architecture }}"
-          ditto -c -k --sequesterRsrc --keepParent dist/ImageBench.app "dist/${ARTIFACT_NAME}.zip"
+          DMG_PATH="dist/${ARTIFACT_NAME}.dmg"
+          Scripts/package-dmg.sh dist/ImageBench.app "$DMG_PATH" "${{ matrix.architecture }}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "artifact_name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
-      - name: Upload app artifact
+          echo "dmg_path=${DMG_PATH}" >> "$GITHUB_OUTPUT"
+      - name: Upload DMG artifact
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.archive.outputs.artifact_name }}
-          path: dist/${{ steps.archive.outputs.artifact_name }}.zip
+          name: ${{ steps.package-dmg.outputs.artifact_name }}
+          path: ${{ steps.package-dmg.outputs.dmg_path }}
           if-no-files-found: error
           retention-days: 14
+
+  publish-release:
+    needs: test-and-package
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download DMG artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ImageBench-*-macos-*
+          path: dist/release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_VERSION: ${{ needs.test-and-package.outputs.version }}
+        run: |
+          VERSION="${BUNDLE_VERSION}"
+          if [[ -z "$VERSION" ]]; then
+            VERSION="$(python3 -c 'import pathlib, plistlib; print(plistlib.loads(pathlib.Path("Packaging/Info.plist").read_bytes())["CFBundleShortVersionString"])')"
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" != "v${VERSION}" && "$TAG" != "v${VERSION}-"* ]]; then
+              echo "Tag ${TAG} does not match bundle version ${VERSION} in Packaging/Info.plist." >&2
+              exit 1
+            fi
+          else
+            TAG="v${VERSION}"
+          fi
+
+          ARM64_DMG="dist/release-assets/ImageBench-${VERSION}-macos-arm64.dmg"
+          X86_64_DMG="dist/release-assets/ImageBench-${VERSION}-macos-x86_64.dmg"
+          for dmg in "$ARM64_DMG" "$X86_64_DMG"; do
+            [[ -s "$dmg" ]] || { echo "Missing expected DMG asset: $dmg" >&2; exit 1; }
+          done
+
+          awk -v ver="$VERSION" '
+            $0 ~ "^## " ver "([[:space:]]|$|-)" { in_section = 1; next }
+            in_section && /^## / { exit }
+            in_section { print }
+          ' CHANGELOG.md > dist/release-notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ARM64_DMG" "$X86_64_DMG" --clobber
+          else
+            RELEASE_ARGS=(
+              "$TAG"
+              "$ARM64_DMG"
+              "$X86_64_DMG"
+              --target "$GITHUB_SHA"
+              --title "ImageBench ${TAG#v}"
+            )
+            if [[ "$TAG" == *-* ]]; then
+              RELEASE_ARGS+=(--prerelease)
+            fi
+            if grep -q '[^[:space:]]' dist/release-notes.md; then
+              RELEASE_ARGS+=(--notes-file dist/release-notes.md)
+            else
+              RELEASE_ARGS+=(--generate-notes)
+            fi
+            gh release create "${RELEASE_ARGS[@]}"
+          fi

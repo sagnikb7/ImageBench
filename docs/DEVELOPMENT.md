@@ -305,11 +305,12 @@ Development:
 swift run
 ```
 
-Release app:
+Release app and DMG installer:
 
 ```sh
 Scripts/package-app.sh
 Scripts/smoke-test-app.sh
+Scripts/package-dmg.sh
 ```
 
 Developer ID signing:
@@ -326,7 +327,7 @@ After storing an App Store Connect credential profile with `xcrun notarytool sto
 NOTARY_PROFILE=ImageBenchNotary Scripts/notarize-app.sh
 ```
 
-GitHub Actions runs on every push and pull request using `macos-15` Apple Silicon and `macos-15-intel` runners. Each matrix job runs lint, debug and optimized tests, packaging, and the bundle smoke test. It then archives the app with `ditto` and uploads a versioned `ImageBench-<version>-macos-<architecture>.zip` artifact. The ZIP preserves the macOS bundle structure; CI artifacts remain ad-hoc signed until the release owner supplies signing and notarization credentials.
+GitHub Actions runs on every push and pull request using `macos-15` Apple Silicon and `macos-15-intel` runners. Each matrix job runs lint, debug and optimized tests, packaging, and the bundle smoke test. It then packages the verified `.app` and an `/Applications` shortcut into a compressed UDZO disk image (`Scripts/package-dmg.sh`) and uploads a versioned `ImageBench-<version>-macos-<architecture>.dmg` artifact. On `v*` version tags and manual `workflow_dispatch` runs, a follow-up `publish-release` job creates or updates the matching GitHub Release with notes extracted from `CHANGELOG.md` and attaches both architecture DMGs. CI artifacts remain ad-hoc signed until the release owner supplies signing and notarization credentials.
 
 The push/PR workflow needs no repository secrets because it produces test artifacts with an ad-hoc signature. Once `.github/workflows/ci.yml` is pushed, GitHub discovers it automatically; progress and downloadable artifacts appear under the repository's Actions tab. The first remote run must pass on both runners before its output is treated as release evidence.
 

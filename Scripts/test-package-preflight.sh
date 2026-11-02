@@ -15,4 +15,12 @@ fi
 [[ "$(cat "$WORK_DIR/output/ImageBench.app/sentinel")" == 'previous app' ]]
 grep -q 'Full Xcode is required' "$WORK_DIR/log"
 [[ ! -e "$WORK_DIR/output/ImageBench.app/Contents" ]]
+
+print 'previous dmg' > "$WORK_DIR/output/ImageBench.dmg"
+if "$ROOT_DIR/Scripts/package-dmg.sh" "$WORK_DIR/output/ImageBench.app" "$WORK_DIR/output/ImageBench.dmg" > "$WORK_DIR/dmg-log" 2>&1; then
+    print -u2 "DMG packaging unexpectedly accepted an incomplete app bundle"
+    exit 1
+fi
+[[ "$(cat "$WORK_DIR/output/ImageBench.dmg")" == 'previous dmg' ]]
+grep -q 'Valid app bundle not found' "$WORK_DIR/dmg-log"
 print 'Packaging preflight regression passed: actionable error and previous app preserved.'

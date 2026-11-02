@@ -50,22 +50,25 @@ A development run can discover Homebrew's keg-specific mozjpeg and ExifTool path
 Scripts/fetch-dependencies.sh
 ```
 
-## Build the Offline App
+## Build the Offline App and DMG Installer
 
 ```sh
 Scripts/package-app.sh
+Scripts/package-dmg.sh
 open dist/ImageBench.app
 ```
 
 Packaging checks Xcode setup before building or downloading dependencies. It builds and smoke-tests a temporary bundle before replacing `dist/ImageBench.app`, so a failed build preserves the previous app. It does not install into `/Applications`.
 
-The packager:
+`Scripts/package-app.sh`:
 
 1. builds static mozjpeg for the current architecture;
 2. bundles ExifTool and its Perl modules;
 3. builds the optimized ImageBench executable;
 4. assembles a native `.app` bundle;
-5. signs it with an ad-hoc or supplied Developer ID identity.
+5. signs it with an ad-hoc or supplied Developer ID identity and runs `Scripts/smoke-test-app.sh`.
+
+`Scripts/package-dmg.sh` verifies the signed app bundle, stages `ImageBench.app` alongside an `/Applications` shortcut, creates and verifies a compressed HFS+/UDZO disk image, and writes `dist/ImageBench-<version>-macos-<architecture>.dmg`.
 
 For Developer ID signing:
 
@@ -73,11 +76,12 @@ For Developer ID signing:
 SIGNING_IDENTITY="Developer ID Application: Your Company (TEAMID)" Scripts/package-app.sh
 ```
 
-Public binary distribution also requires notarization using the release owner's Apple credentials:
+Public binary distribution also requires notarization using the release owner's Apple credentials before creating the distributable DMG:
 
 ```sh
 xcrun notarytool store-credentials ImageBenchNotary
 NOTARY_PROFILE=ImageBenchNotary Scripts/notarize-app.sh
+Scripts/package-dmg.sh
 ```
 
 ## Features
@@ -202,19 +206,21 @@ Run the opt-in 200-image subprocess benchmark separately:
 Scripts/run-benchmarks.sh
 ```
 
-`Scripts/test-all.sh` fetches missing pinned integration tools, runs debug and optimized tests, packages the app, verifies its signature and dependency linkage, and performs an actual encode using the bundled mozjpeg binary.
+`Scripts/test-all.sh` fetches missing pinned integration tools, checks source style and packaging preflight (`Scripts/test-package-preflight.sh`), runs debug and optimized tests, packages the app, verifies its signature and dependency linkage, and performs an actual encode using the bundled mozjpeg binary.
 
-## Automatic GitHub Builds
+## Automatic GitHub Builds and Releases
 
-Every push and pull request runs the complete GitHub Actions pipeline on Apple Silicon and Intel macOS 15 runners. Each job checks formatting, runs debug and optimized tests, packages the offline app, performs the real bundle smoke test, and uploads a ZIP named like `ImageBench-0.3.1-macos-arm64.zip` or `ImageBench-0.3.1-macos-x86_64.zip`.
+Every push, pull request, and manual workflow dispatch runs the complete GitHub Actions pipeline (`.github/workflows/ci.yml`) on Apple Silicon (`macos-15`, `arm64`) and Intel (`macos-15-intel`, `x86_64`) runners:
 
-To download a successful build:
+1. **Test and Package (`test-and-package`)**: fetches pinned dependencies, runs `Scripts/lint.sh` and `Scripts/test-package-preflight.sh`, runs the debug and release test suites, builds and smoke-tests `dist/ImageBench.app` via `Scripts/package-app.sh`, packages `dist/ImageBench-<version>-macos-<architecture>.dmg` via `Scripts/package-dmg.sh`, and uploads each architecture DMG as a workflow artifact.
+2. **Publish GitHub Release (`publish-release`)**: on version tags (`v*`, such as `v0.3.1`) or manual `workflow_dispatch` runs (when `publish_release` is enabled), downloads both architecture DMGs, verifies that tagged builds match `CFBundleShortVersionString` in `Packaging/Info.plist`, extracts release notes from the matching version section in `CHANGELOG.md` (falling back to automatically generated notes), and creates or updates the GitHub Release with `ImageBench-<version>-macos-arm64.dmg` and `ImageBench-<version>-macos-x86_64.dmg` attached.
 
-1. Open the repository's [Actions page](https://github.com/sagnikb7/ImageBench/actions).
-2. Select the latest successful **ImageBench CI** run.
-3. Download the required architecture from its **Artifacts** section.
+To download a build:
 
-CI artifacts are ad-hoc signed test builds. A public release download still requires the release owner's Developer ID signature and Apple notarization.
+- **From Releases (tagged or dispatched builds)**: open the repository's [Releases page](https://github.com/sagnikb7/ImageBench/releases) and download `ImageBench-<version>-macos-arm64.dmg` (Apple Silicon) or `ImageBench-<version>-macos-x86_64.dmg` (Intel).
+- **From Actions (branch and pull-request runs)**: open the repository's [Actions page](https://github.com/sagnikb7/ImageBench/actions), select the latest successful **ImageBench CI** run, and download the required architecture DMG from its **Artifacts** section.
+
+CI builds use ad-hoc signatures unless signing and notarization credentials are supplied by the release owner.
 
 ## Compressor Implementation Notes
 
@@ -245,7 +251,7 @@ Sources/ImageBench/
   Tools/Filler/         aspect composition, view model, and view
   Tools/Exif/           read-only metadata, RAW recognition, histogram, view model, and view
 Tests/ImageBenchTests/  generated-fixture unit and integration tests
-Scripts/                dependency, test, packaging, and smoke-test scripts
+Scripts/                dependency, test, app/DMG packaging, and smoke-test scripts
 Packaging/Info.plist
 docs/                   contributor, engineering, release, and roadmap guides
 Design/                 UI design system, QA record, and selected visual reference
@@ -274,7 +280,7 @@ The Instagram preparation hints are derived mathematically: a 16:10 canvas split
 
 Bug reports, tests, accessibility improvements, performance work, documentation, and focused features are welcome. Read the [contributing guide](docs/CONTRIBUTING.md) and [agent guide](AGENTS.md) before starting substantial work.
 
-GitHub Actions runs the debug suite, optimized suite, packaging process, and offline bundle smoke test for every push and pull request, then publishes versioned Apple Silicon and Intel test artifacts.
+GitHub Actions runs the debug suite, optimized suite, packaging process, offline bundle smoke test, and DMG creation for every push and pull request, uploads versioned Apple Silicon and Intel DMG artifacts, and attaches them to GitHub Releases on `v*` tags and manual dispatches.
 
 ## Roadmap
 

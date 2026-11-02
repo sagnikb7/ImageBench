@@ -47,8 +47,8 @@ The About surface must display both values as `Version <product> (<build>)`.
 
 - Release tags use `vMAJOR.MINOR.PATCH`, for example `v0.2.0`.
 - Do not create or push a release tag until the release owner explicitly approves the release.
-- Architecture-specific artifacts use clear names such as `ImageBench-0.3.1-macos-arm64.zip` and `ImageBench-0.3.1-macos-x86_64.zip`.
-- A universal artifact, when supported, uses `ImageBench-0.3.1-macos-universal.zip`.
+- Architecture-specific artifacts use clear names such as `ImageBench-0.3.1-macos-arm64.dmg` and `ImageBench-0.3.1-macos-x86_64.dmg`.
+- A universal artifact, when supported, uses `ImageBench-0.3.1-macos-universal.dmg`.
 - Published artifacts must come from the tagged commit and pass the release checklist in the [developer guide](DEVELOPMENT.md).
 
 ## Changelog Policy
