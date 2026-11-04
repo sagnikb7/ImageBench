@@ -8,7 +8,7 @@ Changes belong under **Unreleased** when they merge. A release moves those entri
 
 ### Changed
 
-- GitHub Actions and `Scripts/package-dmg.sh` now package verified Apple Silicon and Intel `.app` bundles into compressed `.dmg` disk images (with an `/Applications` shortcut) and attach both DMGs to GitHub Releases on `v*` tags and manual workflow dispatches.
+- GitHub Actions and `Scripts/package-dmg.sh` now package verified Apple Silicon and Intel `.app` bundles into compressed `.dmg` disk images (with an `/Applications` shortcut) and attach both DMGs to GitHub Releases on `v*` tags and manual workflow dispatches. Each architecture publishes its own DMG as soon as its build passes, so the Apple Silicon installer no longer waits on the slower Intel runner, and transient GitHub artifact or release-upload failures are retried.
 
 - Packaging now checks full Xcode setup before work begins and verifies a staged app before replacing the previous bundle. Bundle smoke tests support both SwiftPM resource layouts; build/setup instructions now appear near the top of the README.
 

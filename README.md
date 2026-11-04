@@ -212,8 +212,11 @@ Scripts/run-benchmarks.sh
 
 Every push, pull request, and manual workflow dispatch runs the complete GitHub Actions pipeline (`.github/workflows/ci.yml`) on Apple Silicon (`macos-15`, `arm64`) and Intel (`macos-15-intel`, `x86_64`) runners:
 
-1. **Test and Package (`test-and-package`)**: fetches pinned dependencies, runs `Scripts/lint.sh` and `Scripts/test-package-preflight.sh`, runs the debug and release test suites, builds and smoke-tests `dist/ImageBench.app` via `Scripts/package-app.sh`, packages `dist/ImageBench-<version>-macos-<architecture>.dmg` via `Scripts/package-dmg.sh`, and uploads each architecture DMG as a workflow artifact.
-2. **Publish GitHub Release (`publish-release`)**: on version tags (`v*`, such as `v0.3.1`) or manual `workflow_dispatch` runs (when `publish_release` is enabled), downloads both architecture DMGs, verifies that tagged builds match `CFBundleShortVersionString` in `Packaging/Info.plist`, extracts release notes from the matching version section in `CHANGELOG.md` (falling back to automatically generated notes), and creates or updates the GitHub Release with `ImageBench-<version>-macos-arm64.dmg` and `ImageBench-<version>-macos-x86_64.dmg` attached.
+Each architecture runs as an independent `test-and-package` leg, so the faster Apple Silicon installer is published without waiting for the slower Intel runner, and a failed leg can be re-run on its own:
+
+1. **Test and package**: fetches pinned dependencies, runs `Scripts/lint.sh`, `Scripts/test-package-preflight.sh`, and `Scripts/test-publish-release.sh`, runs the debug and release test suites, builds and smoke-tests `dist/ImageBench.app` via `Scripts/package-app.sh`, and packages `dist/ImageBench-<version>-macos-<architecture>.dmg` via `Scripts/package-dmg.sh`.
+2. **Publish GitHub Release**: on version tags (`v*`, such as `v0.3.1`) or manual `workflow_dispatch` runs (when `publish_release` is enabled), `Scripts/publish-release-dmg.sh` verifies that tagged builds match `CFBundleShortVersionString` in `Packaging/Info.plist`, extracts release notes from the matching version section in `CHANGELOG.md` (falling back to automatically generated notes), and creates the GitHub Release or attaches the leg's `ImageBench-<version>-macos-arm64.dmg` or `ImageBench-<version>-macos-x86_64.dmg` to the existing one, retrying transient GitHub failures.
+3. **Upload artifact**: uploads the DMG as a workflow artifact after publishing, with one retry, so an artifact-service outage cannot block a release.
 
 To download a build:
 

@@ -17,6 +17,7 @@ print "Checking source style…"
 "$ROOT_DIR/Scripts/lint.sh"
 
 "$ROOT_DIR/Scripts/test-package-preflight.sh"
+"$ROOT_DIR/Scripts/test-publish-release.sh"
 
 print "Running debug tests…"
 swift test --disable-sandbox --package-path "$ROOT_DIR"
