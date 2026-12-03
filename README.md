@@ -26,6 +26,8 @@ xcrun --find actool
 
 Adjust the path if Xcode is installed elsewhere.
 
+If `Scripts/package-app.sh` (or the packaging step of `Scripts/test-all.sh`) stops with `Finish Xcode setup first: sudo xcodebuild -runFirstLaunch`, run that command and retry. Unit tests can pass without it, but packaging cannot.
+
 ## Quick Start
 
 Clone the repository:
@@ -144,6 +146,24 @@ Scripts/package-dmg.sh
 - Provides cancellable, atomic export and refuses to overwrite the selected source
 - Rejects unsafe canvas dimensions before allocating large images
 
+## Scripts
+
+All maintained helper scripts live in `Scripts/`; each is used by CI, another script, or a documented workflow.
+
+| Script | Purpose |
+| --- | --- |
+| `fetch-dependencies.sh` | Download and build the pinned mozjpeg and ExifTool |
+| `lint.sh` | Run `swift-format` lint on sources, tests, and Swift scripts |
+| `test-all.sh` | Full verification: lint, script tests, debug and release tests, packaging, smoke test |
+| `run-benchmarks.sh` | Opt-in 200-image subprocess benchmark |
+| `package-app.sh` | Build, sign, and smoke-test `dist/ImageBench.app` |
+| `smoke-test-app.sh` | Verify a bundle's signature, dependency linkage, and a real encode |
+| `package-dmg.sh` | Create the verified per-architecture DMG |
+| `notarize-app.sh` | Notarize and staple the app (release owner credentials) |
+| `publish-release-dmg.sh` | CI helper that creates or updates the GitHub Release |
+| `test-package-preflight.sh`, `test-publish-release.sh` | Tests for the packaging and release scripts |
+| `generate-app-icon.swift` | Regenerate app icon assets from the SwiftUI artwork |
+
 ## Why Native Swift
 
 ImageBench uses SwiftUI, AppKit, Core Image, and ImageIO instead of shipping a browser runtime. This provides native file panels, accessibility semantics, color-managed rendering, familiar Mac interactions, and a compact application bundle.
@@ -254,7 +274,7 @@ Sources/ImageBench/
   Tools/Filler/         aspect composition, view model, and view
   Tools/Exif/           read-only metadata, RAW recognition, histogram, view model, and view
 Tests/ImageBenchTests/  generated-fixture unit and integration tests
-Scripts/                dependency, test, app/DMG packaging, and smoke-test scripts
+Scripts/                dependency, lint, test, packaging, notarization, release, and icon scripts
 Packaging/Info.plist
 docs/                   contributor, engineering, release, and roadmap guides
 Design/                 UI design system, QA record, and selected visual reference
